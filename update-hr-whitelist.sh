@@ -28,23 +28,31 @@ else
     echo "Download successful."
 fi
 
-echo "Updating ipset '$SET_NAME' from files: $FILES"
+TMP_SET_NAME="${SET_NAME}_tmp"
+echo "Updating ipset '$SET_NAME' using temporary set '$TMP_SET_NAME'..."
 
 # Generate ipset restore input
-# 1. Create the set if not exists
-# 2. Flush it
-# 3. Add all unique IPs/CIDRs from the files
+# Strategy:
+# 1. Ensure main set exists.
+# 2. Create/Flush temp set.
+# 3. Add IPs to temp set.
+# 4. Swap temp set with main set (atomic).
+# 5. Destroy temp set.
 {
     echo "create $SET_NAME hash:net -exist"
-    echo "flush $SET_NAME"
+    echo "create $TMP_SET_NAME hash:net -exist"
+    echo "flush $TMP_SET_NAME"
     
     cat $FILES 2>/dev/null | \
     sed 's/#.*//g' | \
     grep -v '^[[:space:]]*$' | \
     sort -u | \
     while read -r subnet; do
-        echo "add $SET_NAME $subnet -exist"
+        echo "add $TMP_SET_NAME $subnet -exist"
     done
+
+    echo "swap $TMP_SET_NAME $SET_NAME"
+    echo "destroy $TMP_SET_NAME"
 
 } | ipset restore
 
